@@ -10,6 +10,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from app.calculations import calculate
 from app.history import get_history
+from app.prices import get_prices
 
 ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI(docs_url=None, redoc_url=None)
@@ -18,7 +19,7 @@ app.mount('/static', StaticFiles(directory=ROOT/'static'), name='static')
 @app.middleware('http')
 async def security(request, call_next):
     response = await call_next(request)
-    response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Referrer-Policy']='strict-origin-when-cross-origin'
     response.headers['X-Frame-Options']='DENY'
@@ -30,10 +31,11 @@ class Inputs(BaseModel):
     participants: int = Field(gt=0,le=100000,strict=True)
     min_contribution: Decimal = Field(ge=0,le=1000000,max_digits=9,decimal_places=2)
     max_contribution: Decimal = Field(ge=0,le=1000000,max_digits=9,decimal_places=2)
-    simple_price: Decimal = Field(gt=0,le=1000000,max_digits=9,decimal_places=2)
+    sizes: list[int] = Field(min_length=1,max_length=4)
     @model_validator(mode='after')
     def validate_range(self):
         if self.max_contribution < self.min_contribution: raise ValueError('O aporte máximo deve ser maior ou igual ao mínimo')
+        if len(set(self.sizes)) != len(self.sizes) or any(n not in (6,7,8,9) for n in self.sizes): raise ValueError('Escolha dezenas entre 6 e 9, sem repetição')
         return self
 
 class Report(BaseModel):
@@ -49,9 +51,12 @@ class Report(BaseModel):
 def index(): return FileResponse(ROOT/'static/index.html')
 @app.get('/api/draw-history')
 def draw_history(refresh:bool=False): return get_history(force=refresh)
+@app.get('/api/prices')
+def prices(): return get_prices()
 @app.post('/api/simulations/preview')
 def preview(data:Inputs):
-    return {'results':calculate(data.participants,data.min_contribution,data.max_contribution,data.simple_price)}
+    pricing=get_prices()
+    return {'results':calculate(data.participants,data.min_contribution,data.max_contribution,pricing['prices'],data.sizes), 'pricing':pricing}
 
 @app.post('/api/export/{format}')
 def export(format:str, data:Report):

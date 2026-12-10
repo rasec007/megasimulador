@@ -34,3 +34,4 @@ label{font-size:13px}
   .print-table .print-section-title{font-weight:bold;padding-top:14px;font-size:12pt}
   .print-table .print-disclaimer{padding-top:14px}
 }
+.size-choices{border:1px solid var(--line);border-radius:8px;margin:18px 0 0;padding:10px 12px}.size-choices legend{font-weight:700;font-size:13px;padding:0 5px}.size-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.size-grid label{margin:0;font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:5px}.size-grid input{width:auto;margin:0;accent-color:#1766a4}.size-grid label span{float:none;flex-basis:100%;padding-left:18px;color:#607c92}.cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}

@@ -10,11 +10,12 @@ async function request(url, options={}){
   let body;try{body=await response.json()}catch{body={detail:'Erro na comunicação com o servidor'}}
   if(!response.ok)throw new Error(typeof body.detail==='string'?body.detail:'Confira os dados informados.');return body;
 }
-function values(){const d=Object.fromEntries(new FormData(form));d.participants=Number(d.participants);return d}
-function betCounts(r){return [6,7,8].map(n=>`${number(r['bets_'+n])} ${r['bets_'+n]===1?'jogo':'jogos'} com ${n} dezenas`).join(' · ')}
-const labels={minimo:'Orçamento mínimo',medio:'Orçamento médio',maximo:'Orçamento máximo'}, strategies={simples:'Somente 6 dezenas',sete:'Predomínio de 7',oito:'Predomínio de 8',mista:'Mista · 6, 7 e 8'};
-function render(results, participants){const root=$('#results');root.replaceChildren();for(const band of Object.keys(labels)){const rows=results.filter(r=>r.budget_type===band);const section=document.createElement('section');section.className='scenario';const head=document.createElement('div');head.className='scenario-head';head.innerHTML=`<h3>${labels[band]}</h3><div><small>ORÇAMENTO DO GRUPO</small><strong>${money(rows[0].budget)}</strong></div>`;section.append(head);const cards=document.createElement('div');cards.className='cards';for(const r of rows){const card=document.createElement('article');card.className='card';card.innerHTML=`<h4><span>POSSIBILIDADE ${Object.keys(strategies).indexOf(r.strategy)+1}</span>${strategies[r.strategy]}</h4>`;if(!r.available){card.innerHTML+='<p class="unavailable">Orçamento insuficiente para a composição mista.</p>'}else{let chance=r.denominator?`1 em ${number(r.denominator)}`:'Sem apostas';let pct=Number(r.probability)*100;card.innerHTML+=`<div class="bets-counts">${betCounts(r)}</div><div class="metric"><small>COMBINAÇÕES COBERTAS*</small><strong>${number(r.combinations)}</strong></div><div class="details"><div><span>Valor usado</span><b>${money(r.used)}</b></div><div><span>Saldo restante</span><b>${money(share(r.used, participants).balance)}</b></div></div><div class="metric"><small>APORTE POR PARTICIPANTE</small><strong>${money(share(r.used, participants).amount)}</strong></div><div class="metric"><small>CHANCE MÁXIMA TEÓRICA</small><strong>${chance}</strong><div class="details">${pct.toLocaleString('pt-BR',{maximumFractionDigits:8})}%</div></div>`
-if(r.combinations){const link=document.createElement('button');link.type='button';link.className='bets-link';link.textContent='Clique aqui e veja as combinações';link.setAttribute('aria-label',`Ver combinações: ${labels[band]}, ${strategies[r.strategy]}`);link.addEventListener('click',()=>openBets(r,band,participants));card.append(link)}
+function values(){const d=Object.fromEntries(new FormData(form));d.participants=Number(d.participants);d.sizes=[...form.querySelectorAll('input[name=sizes]:checked')].map(x=>Number(x.value));return d}
+function betCounts(r){return [6,7,8,9].filter(n=>r.allowed.includes(n)).map(n=>`${number(r['bets_'+n])} ${r['bets_'+n]===1?'jogo':'jogos'} com ${n} dezenas`).join(' · ')}
+const labels={minimo:'Orçamento mínimo',medio:'Orçamento médio',maximo:'Orçamento máximo'};
+function strategyName(r){if(r.strategy==='mista')return 'Mista · '+r.allowed.join(', ')+' dezenas';const size=Number(r.strategy.split('_')[1]);return (r.allowed.length===1?'Somente ':'Predomínio de ')+size+' dezenas'}
+function render(results, participants){const root=$('#results');root.replaceChildren();for(const band of Object.keys(labels)){const rows=results.filter(r=>r.budget_type===band);const section=document.createElement('section');section.className='scenario';const head=document.createElement('div');head.className='scenario-head';head.innerHTML=`<h3>${labels[band]}</h3><div><small>ORÇAMENTO DO GRUPO</small><strong>${money(rows[0].budget)}</strong></div>`;section.append(head);const cards=document.createElement('div');cards.className='cards';for(const [index,r] of rows.entries()){const card=document.createElement('article');card.className='card';card.innerHTML=`<h4><span>POSSIBILIDADE ${index+1}</span>${strategyName(r)}</h4>`;if(!r.available){card.innerHTML+=`<p class="unavailable">Orçamento insuficiente para a composição mista. Mínimo: ${money(r.required)}.</p>`}else{let chance=r.denominator?`1 em ${number(r.denominator)}`:'Sem apostas';let pct=Number(r.probability)*100;card.innerHTML+=`<div class="bets-counts">${betCounts(r)}</div><div class="metric"><small>COMBINAÇÕES COBERTAS*</small><strong>${number(r.combinations)}</strong></div><div class="details"><div><span>Valor usado</span><b>${money(r.used)}</b></div><div><span>Saldo restante</span><b>${money(share(r.used, participants).balance)}</b></div></div><div class="metric"><small>APORTE POR PARTICIPANTE</small><strong>${money(share(r.used, participants).amount)}</strong></div><div class="metric"><small>CHANCE MÁXIMA TEÓRICA</small><strong>${chance}</strong><div class="details">${pct.toLocaleString('pt-BR',{maximumFractionDigits:8})}%</div></div>`
+if(r.combinations){const link=document.createElement('button');link.type='button';link.className='bets-link';link.textContent='Clique aqui e veja as combinações';link.setAttribute('aria-label',`Ver combinações: ${labels[band]}, ${strategyName(r)}`);link.addEventListener('click',()=>openBets(r,band,participants));card.append(link)}
 }cards.append(card)}section.append(cards);root.append(section)}const note=document.createElement('p');note.textContent='* Soma das combinações dos jogos; a cobertura distinta pode ser menor se houver repetição. O saldo restante é calculado sobre o aporte individual arredondado para cima.';root.append(note)}
 
 function share(used, participants){
@@ -45,7 +46,7 @@ function deterministicBet(size, sequence, ranking){
 }
 async function openBets(result,band,participants){
   proposal=null;$('#report-details').replaceChildren();document.querySelector('.report-summary').hidden=true;betList.replaceChildren();$('#history-analysis').textContent='Consultando histórico oficial…';$('#bets-progress').textContent='';
-  $('#bets-description').textContent=`${labels[band]} · ${strategies[result.strategy]} · ${number(result.bets_6+result.bets_7+result.bets_8)} jogos previstos: ${betCounts(result)}.`;
+  $('#bets-description').textContent=`${labels[band]} · ${strategyName(result)} · ${number(result.bets_6+result.bets_7+result.bets_8+result.bets_9)} jogos previstos: ${betCounts(result)}.`;
   dialog.showModal();
   try{
     const history=await request('/api/draw-history?refresh=true');
@@ -56,10 +57,9 @@ async function openBets(result,band,participants){
     const box=$('#history-analysis');box.replaceChildren();
     const info=document.createElement('p');info.textContent=`Últimos seis meses: ${dateBR(history.start)} a ${dateBR(history.end)}. ${number(history.draw_count)} concursos, do ${history.first_draw} (${dateBR(history.first_draw_date)}) ao ${history.last_draw} (${dateBR(history.last_draw_date)}).`;
     const leaders=document.createElement('p');leaders.textContent=`Mais frequentes na amostra: ${top}. Percentuais indicam a parcela de concursos da amostra, não a chance futura.`;
-    const source=document.createElement('a');source.href='https://loterias.caixa.gov.br/Paginas/mega-sena.aspx';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Fonte: resultados da CAIXA';
-    box.append(info,leaders,source);
+    box.append(info,leaders);
     if(history.message){const warning=document.createElement('p');warning.textContent=history.message;box.append(warning)}
-    proposal={result,band,participants,history,remaining:[[8,result.bets_8],[7,result.bets_7],[6,result.bets_6]],seen:new Set(),count:0,sequence:0,ranking:history.ranking,total:result.bets_6+result.bets_7+result.bets_8};
+    proposal={result,band,participants,history,remaining:[[9,result.bets_9],[8,result.bets_8],[7,result.bets_7],[6,result.bets_6]],seen:new Set(),count:0,sequence:0,ranking:history.ranking,total:result.bets_6+result.bets_7+result.bets_8+result.bets_9};
     document.querySelector('.report-summary').hidden=false;generateBets();
   }catch(e){$('#history-analysis').textContent='Não foi possível carregar o histórico oficial. Tente novamente mais tarde.'}
 }
@@ -86,17 +86,18 @@ async function generateBets(){
 }
 $('#close-bets').addEventListener('click',()=>dialog.close());
 
-async function calculate(){if(!form.reportValidity())return;$('#results').textContent='Calculando…';try{const input=values();render((await request('/api/simulations/preview',{method:'POST',body:JSON.stringify(input)})).results,input.participants)}catch(e){$('#results').textContent='Não foi possível calcular.';message(e.message)}}
+function showPrices(pricing){for(const n of [6,7,8,9])$('#price-'+n).textContent=money(pricing.prices[n]);const date=new Date(pricing.checked_at.length===10?pricing.checked_at+'T12:00:00':pricing.checked_at).toLocaleDateString('pt-BR');$('#price-status').textContent=pricing.live?`Preços oficiais consultados em ${date}.`:`Consulta indisponível. Usando a última tabela confirmada em ${date}; confira os preços antes de apostar.`}
+async function calculate(){if(!form.reportValidity())return;const input=values();if(!input.sizes.length){message('Selecione ao menos um tamanho de aposta.');return}$('#results').textContent='Calculando…';try{const response=await request('/api/simulations/preview',{method:'POST',body:JSON.stringify(input)});showPrices(response.pricing);render(response.results,input.participants)}catch(e){$('#results').textContent='Não foi possível calcular.';message(e.message)}}
 function summaryLines(){
   if(!proposal)return [];
   const {result:r,band,participants,history:h,count,total}=proposal;
   const pct=(Number(r.probability)*100).toLocaleString('pt-BR',{maximumFractionDigits:8});
-  return [`Cenário: ${labels[band]}`,`Possibilidade: ${strategies[r.strategy]}`,`Participantes: ${number(participants)}`,
+  return [`Cenário: ${labels[band]}`,`Possibilidade: ${strategyName(r)}`,`Participantes: ${number(participants)}`,
     `Orçamento do grupo: ${money(r.budget)}`,`Aporte por participante (arredondado para cima): ${money(share(r.used,participants).amount)}`,
     `Valor usado: ${money(r.used)}`,`Saldo restante após os aportes: ${money(share(r.used,participants).balance)}`,
     `Composição: ${betCounts(r)}`,`Combinações de 6 dezenas: ${number(r.combinations)}`,
     `Chance máxima teórica: ${r.denominator?'1 em '+number(r.denominator):'Sem apostas'} (${pct}%)`,
-    `Histórico CAIXA: ${h.start} a ${h.end}; ${h.draw_count} concursos; último concurso ${h.last_draw} de ${h.last_draw_date}.`,
+    `${h.fresh?'Histórico verificado':'Histórico não atualizado'}: ${h.start} a ${h.end}; ${h.draw_count} concursos; último concurso ${h.last_draw} de ${h.last_draw_date}.`,
     `Jogos carregados: ${number(count)} de ${number(total)}.`,
     'Frequência passada não prevê sorteios. A chance máxima supõe combinações distintas.',
     'Este site não garante prêmio ou vitória e não se responsabiliza por perdas, ganhos ou quaisquer resultados das apostas realizadas.'];
@@ -118,7 +119,7 @@ $('#print-report').addEventListener('click',()=>{
   const table=document.createElement('table');table.className='print-table';
   const head=document.createElement('thead'), headingRow=document.createElement('tr'), heading=document.createElement('th');
   const title=document.createElement('strong');title.textContent='Simulador de Apostas da Mega-Sena';
-  const subtitle=document.createElement('span');subtitle.textContent=`${labels[proposal.band]} · ${strategies[proposal.result.strategy]}`;
+  const subtitle=document.createElement('span');subtitle.textContent=`${labels[proposal.band]} · ${strategyName(proposal.result)}`;
   heading.append(title,subtitle);headingRow.append(heading);head.append(headingRow);table.append(head);
   const body=document.createElement('tbody');
   function addRow(text,style){const row=document.createElement('tr'),cell=document.createElement('td');cell.textContent=text;if(style)cell.className=style;row.append(cell);body.append(row)}

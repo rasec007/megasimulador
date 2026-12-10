@@ -48,7 +48,7 @@ def get_history(force=False):
                 draws[latest['number']] = latest
                 _cache.update(draws=sorted(draws.values(), key=lambda d:d['number']),checked_at=datetime.now(ZoneInfo('America/Sao_Paulo')).isoformat(),error=None)
             except Exception:
-                _cache['error'] = 'Não foi possível consultar os resultados atualizados da CAIXA. Tente novamente.'
+                _cache['error'] = 'Não foi possível verificar novos concursos agora. A análise usa o histórico disponível indicado abaixo, que pode estar desatualizado.'
         cutoff = six_months_before(today)
         draws = [d for d in _cache['draws'] if cutoff.isoformat() <= d['date'] <= today.isoformat()]
         if not draws: return {'available':False,'message':'Histórico indisponível para os últimos seis meses.'}
@@ -56,4 +56,4 @@ def get_history(force=False):
         complete = contiguous and date.fromisoformat(draws[0]['date']) <= cutoff + timedelta(days=7)
         counts = Counter(n for d in draws for n in d['numbers'])
         ranking = sorted(({'number':n,'count':counts[n],'frequency_percent':round(100*counts[n]/len(draws),2)} for n in range(1,61)), key=lambda x:(-x['count'],x['number']))
-        return {'available':complete and not (force and _cache['error']), 'message':_cache['error'] if complete else 'Histórico incompleto para os últimos seis meses; sugestões indisponíveis.', 'start':cutoff.isoformat(), 'end':today.isoformat(), 'first_draw_date':draws[0]['date'], 'last_draw_date':draws[-1]['date'], 'first_draw':draws[0]['number'], 'last_draw':draws[-1]['number'], 'draw_count':len(draws), 'checked_at':_cache['checked_at'], 'collected_at':_cache['collected_at'], 'source':URL, 'ranking':ranking}
+        return {'available':complete, 'fresh':not bool(_cache['error']), 'message':_cache['error'] if complete else 'Histórico incompleto para os últimos seis meses; sugestões indisponíveis.', 'start':cutoff.isoformat(), 'end':today.isoformat(), 'first_draw_date':draws[0]['date'], 'last_draw_date':draws[-1]['date'], 'first_draw':draws[0]['number'], 'last_draw':draws[-1]['number'], 'draw_count':len(draws), 'checked_at':_cache['checked_at'], 'collected_at':_cache['collected_at'], 'source':URL, 'ranking':ranking}
